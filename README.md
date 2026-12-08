@@ -41,6 +41,36 @@ Secrets belong in the root `.env` file. Browser values must use the `VITE_` pref
 - Legacy rows and administrator memberships were assigned to restaurant `1`. Some legacy tenant columns retain `DEFAULT 1` and lack database-level foreign keys because they were added in place. Always include the tenant ID in app queries and writes. Order lines additionally have a database trigger requiring their restaurant to match the parent order.
 - In Turso mode, recovery, registration and sign-in rate limits are per-process. In MongoDB mode, they are shared via MongoDB. Phone sign-in uses a password, not ownership verification by SMS.
 
+### Vercel web deployment
+
+Deploy **one** Vercel project from the repository root (`./`, shown as blank in some Vercel settings). Use these project settings and let the root `vercel.json` own the routing:
+
+| Setting | Value |
+| --- | --- |
+| Framework Preset | Other |
+| Node.js Version | 24.x |
+| Install Command | `bun install --frozen-lockfile` |
+| Build Command | `bun run build && bun run --cwd packages/web build:vercel-api` |
+| Output Directory | `packages/web/dist` |
+
+The Vite output is static. One Node.js function (`api/handler.mjs`) forwards `/api/*` to the existing Hono app, including Better Auth and oRPC. Static files are served directly, and non-API browser routes fall back to `index.html`. Do not add a project-level catch-all rewrite that intercepts `/api/*`. The Vercel build does not deploy mobile or desktop or use the long-running Bun server. Local development and Railway still use their existing commands.
+
+Set these **Production** environment variables in Vercel (not as `VITE_` values):
+
+| Variable | Value |
+| --- | --- |
+| `DATABASE_BACKEND` | `turso` (also the default) |
+| `DATABASE_URL` | Your existing Turso `libsql://…` URL |
+| `DATABASE_AUTH_TOKEN` | Your existing Turso token with the app's read/write permissions |
+| `BETTER_AUTH_SECRET` | Your existing secret; do not rotate it for this deployment |
+| `WEBSITE_URL` | Your canonical HTTPS site origin, e.g. `https://example.com`, without `/api` or a page path |
+| `HK_WEB_SURFACE` | `combined` (also the default) |
+| `PUBLIC_RESTAURANT_ID` | Optional; keep the existing value if the public site pins a restaurant |
+
+No `PORT`, MongoDB settings, platform-only auth secret, schema migration, or database reseed is required for this deployment change. If testing a preview, use a separate database and secret and set its own site origin. Turso-mode rate limits apply per function instance, not across all Vercel instances.
+
+After deploying, browse to `/admin/login`, then check `GET /api/health` (200, JSON), `GET /api/auth/get-session` (200, `null` when signed out), `POST /api/rpc/ping` (200, JSON), and `POST /api/rpc/settings/public` with `Content-Type: application/json` and body `{"json":{}}` (200, JSON from Turso). Check that a signed-out POST to `/api/rpc/restaurants/current` returns 401 rather than the SPA HTML.
+
 ### Optional MongoDB backend
 
 Switching the selector by itself does not copy data, and the app does not dual-write. Each server process uses one backend for all app records: users, credentials, sessions, recovery answers, restaurants, memberships, menus, settings, orders, tables, bills, subscriptions, reviewer enrollment, verification grants, payment QR/plan, and audit history. Selecting MongoDB starts a separate database with no restaurant, user, or reviewer accounts; only the default annual plan is initialized (NPR 10,000, QR and recipient unset). Existing Turso data stays in Turso.
