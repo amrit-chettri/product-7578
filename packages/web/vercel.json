@@ -3,7 +3,7 @@
   "bunVersion": "1.x",
   "rewrites": [
     {
-      "source": "/(.*)",
+      "source": "/:path((?!api/).*)",
       "destination": "/index.html"
     }
   ]
