@@ -1,9 +1,4 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "bunVersion": "1.x",
-  "functions": {
-    "src/server.ts": {
-      "includeFiles": "dist/**"
-    }
-  }
+  "bunVersion": "1.x"
 }
